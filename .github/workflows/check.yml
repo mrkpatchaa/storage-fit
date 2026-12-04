@@ -56,6 +56,9 @@ jobs:
       - name: Run browser smoke tests
         run: bash tests/run-browser-smoke.sh
 
+      - name: Run guided planning browser tests
+        run: SMOKE_PAGE=tests/guided-smoke.html bash tests/run-browser-smoke.sh
+
       - name: Check static app structure
         run: |
           python3 - <<'PY'

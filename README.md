@@ -20,6 +20,16 @@ Storage Fit is a dependency-free browser tool for planning boxes and organizers 
 - Saves or shares a picture of a layout, and shares compact read-only links.
 - Works offline once opened, installs as an app, and follows the system's light or dark theme.
 
+## Guided planning
+
+The default view plans one space at a time: **Space → Organizers → Arrangements → Use your layout**. New visitors can start an empty project or explicitly try a labeled example. Room, inventory, product import, constraints and installation tools remain available through **Advanced workspace**, using the same saved project.
+
+The guide keeps unfinished dimension and organizer drafts in this browser. Advanced editor changes are also retained across navigation and refresh; **Save dimensions** or **Save organizer** commits them. Layout generation and unit changes wait for relevant advanced drafts to be saved, so results do not silently use old dimensions. Saving dimensions does not mark them physically measured.
+
+The initial results show up to three arrangements, with more available on request. Choosing one saves it and makes it the selected plan for that space. Existing chosen plans can be reopened from the first step.
+
+Run the dedicated first-run, returning-user, draft and responsive checks with `SMOKE_PAGE=tests/guided-smoke.html bash tests/run-browser-smoke.sh`.
+
 ## Run locally
 
 No build step or package install is required.
@@ -96,7 +106,23 @@ Reader parsing then acts as the text fallback. It treats product measurements as
 
 ## Deployment
 
-The repository is static and can be hosted as-is on GitHub Pages, Cloudflare Pages, Netlify, Vercel static hosting, or a conventional web server.
+The deployment target is https://storage-fit.mrkpatchaa.com on Cloudflare Workers Static Assets, publicly accessible without login. The `workers.dev` route and preview URLs are disabled.
+
+Initial deployment: 2026-12-03, version `c8f7bd3d-b93e-4f1d-b645-8f3012b8643b`. Cloudflare Access was subsequently removed at the owner's request; unauthenticated HTTPS requests to `/`, `/share.html`, and `/app.js` returned 200. Public DNS resolved successfully; the local resolver still had a cached negative answer during verification. Interactive production UI testing remains unverified. Local checks: JavaScript syntax, 9 QR tests, and 13 service-worker tests passed; browser smoke tests passed 573/574, with the existing obstacle/divider number-input width check failing.
+
+Guided-planning release: 2026-12-04, version `0b70838b-e5c2-4876-a84f-492cabde1682`. All 574 existing browser checks, 21 guided browser checks, 9 QR checks and 13 offline checks passed. Public HTTP 200 responses and exact deployed JavaScript, CSS and service-worker contents were verified. Manual visual inspection remains unverified because the browser access host was unavailable. The earlier narrow constraint-input failure is fixed.
+
+This site intentionally has no Cloudflare Access application. The shared owner-only policy used by other sites is unchanged.
+
+With the Cloudflare `cf` CLI authenticated to the account that owns `mrkpatchaa.com`:
+
+```sh
+bash scripts/build-site.sh
+cf deploy dist --dry-run
+cf deploy dist
+```
+
+Only the application files are copied into `dist`; repository metadata, documentation and tests are not published. Data remains in browser localStorage: export a full backup from the old origin and import it at the new address to move existing plans.
 
 
 ## Stacking model

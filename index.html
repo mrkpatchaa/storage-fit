@@ -25,6 +25,80 @@
   </div>
   <p class="lead">Choose a storage space and the item types you want to use. The planner suggests the combinations and quantities that fit.</p>
 
+  <nav class="workspace-switch" aria-label="Workspace">
+    <button class="btn primary" id="guidedModeBtn" type="button" aria-pressed="true">Plan a space</button>
+    <button class="btn soft" id="advancedModeBtn" type="button" aria-pressed="false">Advanced workspace</button>
+    <span id="guideExampleBadge" class="badge" hidden>Example project</span>
+  </nav>
+  <main id="guidedPlanner" class="guided-planner">
+    <section id="guideWelcome" class="guide-welcome">
+      <h2>Find organizers that fit your space.</h2>
+      <p>Start with one drawer, shelf or cupboard. Enter its inside dimensions, add your organizers, and compare arrangements.</p>
+      <div class="actions"><button class="btn primary" id="guideStart" type="button">Plan my first space</button><button class="btn soft" id="guideExample" type="button">Try an example</button></div>
+      <p class="guide-local">Your project stays in this browser. No account needed.</p>
+    </section>
+    <div id="guideJourney" hidden>
+      <nav class="guide-steps" aria-label="Planning steps">
+        <button type="button" data-guide-step="1">1 · Space</button>
+        <button type="button" data-guide-step="2">2 · Organizers</button>
+        <button type="button" data-guide-step="3">3 · Arrangements</button>
+        <button type="button" data-guide-step="4">4 · Use your layout</button>
+      </nav>
+      <p id="guideStatus" class="guide-status" role="status" aria-live="polite"></p>
+      <section id="guideStep1" class="guide-step">
+        <h2>Your space</h2><button class="btn soft" id="guideResume" type="button" hidden>View saved layout</button><p>Measure the usable space inside, including the height available when a drawer closes.</p>
+        <div class="guide-space-grid">
+          <form id="guideSpaceForm">
+            <div class="field"><label for="guideSpaceSelect">Space</label><select class="picker" id="guideSpaceSelect"></select></div>
+            <div class="field"><label for="guideSpaceName">Name</label><input id="guideSpaceName" placeholder="e.g. Kitchen drawer" required maxlength="160"></div>
+            <div class="field"><label for="guideUnits">Units</label><select class="picker" id="guideUnits"><option>cm</option><option>mm</option><option>in</option></select></div>
+            <div class="row3">
+              <div class="field"><label for="guideW">Inside width</label><input id="guideW" type="number" min="0.001" step="any" required inputmode="decimal"></div>
+              <div class="field"><label for="guideD">Inside depth</label><input id="guideD" type="number" min="0.001" step="any" required inputmode="decimal"></div>
+              <div class="field"><label for="guideH">Usable height</label><input id="guideH" type="number" min="0.001" step="any" required inputmode="decimal"></div>
+            </div>
+            <p class="guide-local">Drafts are kept as you type. Continue saves these dimensions. Confirming a physical measurement is separate in the advanced workspace.</p>
+            <details><summary>Obstacles, dividers and other details</summary><p>Allow for runners, hinges and fixed partitions. Your existing constraints remain part of every calculation.</p><button class="btn soft" id="guideConstraints" type="button">Edit space details</button></details>
+            <div class="guide-footer"><button class="btn primary" type="submit">Continue to organizers</button></div>
+          </form>
+          <figure class="guide-measure">
+            <svg viewBox="0 0 360 260" role="img" aria-labelledby="measureTitle"><title id="measureTitle">Width runs left to right, depth front to back, and height bottom to top inside the storage space.</title><g fill="none" stroke="currentColor" stroke-width="2"><path d="M60 100 L230 100 L300 55 L130 55 Z M60 100 V190 H230 V100 M230 190 L300 145 V55 M60 190 L130 145 V55 M130 145 H300"/><path d="M60 216 H230 M60 210 V222 M230 210 V222 M249 197 L319 152 M245 191 L253 203 M315 146 L323 158 M34 100 V190 M28 100 H40 M28 190 H40"/></g><g fill="currentColor" font-size="16" font-family="sans-serif"><text x="120" y="244">Width</text><text x="267" y="205">Depth</text><text x="16" y="158" transform="rotate(-90 16 158)">Height</text></g></svg>
+            <figcaption>Measure inside edges, not the outside of the furniture.</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="guideStep2" class="guide-step" hidden>
+        <h2>Your organizers</h2><p id="guideSpaceSummary"></p>
+        <p>Select the types the planner may use. It will suggest how many fit.</p>
+        <div id="guideItems" class="guide-items"></div>
+        <details id="guideAddDetails" open><summary>Add an organizer</summary>
+          <form id="guideBoxForm">
+            <div class="field"><label for="guideBoxName">Organizer name</label><input id="guideBoxName" required maxlength="160" placeholder="e.g. Small tray"></div>
+            <div class="row3">
+              <div class="field"><label for="guideBW">Width</label><input id="guideBW" type="number" min="0.001" step="any" required inputmode="decimal"></div>
+              <div class="field"><label for="guideBD">Depth</label><input id="guideBD" type="number" min="0.001" step="any" required inputmode="decimal"></div>
+              <div class="field"><label for="guideBH">Height</label><input id="guideBH" type="number" min="0.001" step="any" required inputmode="decimal"></div>
+            </div>
+            <p class="guide-local" id="guideItemUnits"></p>
+            <button class="btn soft" type="submit">Add organizer</button>
+          </form>
+        </details>
+        <details><summary>Product import, quantities and fit rules</summary><p>Add from a product link, set owned quantities, or adjust gaps and stacking in the advanced workspace.</p><button class="btn soft" id="guideAdvancedItems" type="button">Open organizer tools</button></details>
+        <div class="guide-footer"><button class="btn soft" type="button" data-guide-back="1">Back to space</button><button class="btn primary" id="guideGenerate" type="button">Find arrangements</button></div>
+      </section>
+      <section id="guideStep3" class="guide-step" hidden>
+        <h2>Arrangements for your space</h2><p id="guideResultNote"></p>
+        <div id="guideResults" class="guide-results"></div>
+        <button class="btn soft" id="guideMore" type="button" hidden>Show more arrangements</button>
+        <div class="guide-footer"><button class="btn soft" type="button" data-guide-back="2">Adjust organizers</button></div>
+      </section>
+      <section id="guideStep4" class="guide-step" hidden>
+        <h2>Your layout is saved</h2><div id="guideChosen"></div>
+        <div class="guide-footer"><button class="btn soft" type="button" data-guide-back="3">Compare arrangements</button><button class="btn primary" id="guideOpenChosen" type="button">View placement &amp; 3D</button><button class="btn soft" id="guideNextSpace" type="button">Plan another space</button></div>
+      </section>
+    </div>
+  </main>
+
   <div class="appgrid">
     <aside class="sidebar">
       <section class="card">
@@ -68,7 +142,7 @@
             </div>
           </div>
           <div class="actions storageactions">
-            <button class="btn soft" id="saveStorage" type="button">Save</button>
+            <button class="btn soft" id="saveStorage" type="button">Save dimensions</button><span id="storageDraftStatus" role="status"></span>
             <button class="btn soft" id="duplicateStorage" type="button">Duplicate</button>
             <button class="btn soft" id="repeatStorage" type="button">Repeat…</button>
             <button class="btn soft" id="copyStorageStructure" type="button">Copy saved structure…</button>
@@ -150,7 +224,7 @@
           <div class="field" style="margin-top:8px"><label for="boxSku">SKU / reference</label><input id="boxSku" type="text" placeholder="Optional"></div>
           <div class="field" style="margin-top:8px"><label for="boxUrl">Product link (optional)</label><input id="boxUrl" type="url" placeholder="https://…"></div>
           <div class="field" style="margin-top:8px"><label for="boxImage">Product image URL (optional)</label><input id="boxImage" type="url" placeholder="Automatically filled when available"></div>
-          <div class="actions"><button class="btn soft" id="saveBox" type="button">Save</button><button class="btn soft" id="findItemFits" type="button">Find spaces</button><button class="btn soft" id="findItemPlanRoom" type="button">Room in plans</button><button class="btn soft" id="showItemUsage" type="button">Used in plans</button><button class="btn soft" id="downloadBinStl" type="button" title="Download a 3D-printable open bin with this item's outer dimensions">Print file (STL)</button><button class="btn danger" id="deleteBox" type="button">Delete</button></div>
+          <div class="actions"><button class="btn soft" id="saveBox" type="button">Save organizer</button><span id="boxDraftStatus" role="status"></span><button class="btn soft" id="findItemFits" type="button">Find spaces</button><button class="btn soft" id="findItemPlanRoom" type="button">Room in plans</button><button class="btn soft" id="showItemUsage" type="button">Used in plans</button><button class="btn soft" id="downloadBinStl" type="button" title="Download a 3D-printable open bin with this item's outer dimensions">Print file (STL)</button><button class="btn danger" id="deleteBox" type="button">Delete</button></div>
         </div>
       </section>
 

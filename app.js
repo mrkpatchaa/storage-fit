@@ -143,7 +143,7 @@ function defaults(){
 function loadState(){
   try{
     const current=JSON.parse(localStorage.getItem(KEY)||"null");
-    if(current?.storages?.length && current?.boxes?.length) return current;
+    if(Array.isArray(current?.storages) && Array.isArray(current?.boxes)) return current;
     for(const key of PREV_KEYS){
       const old=JSON.parse(localStorage.getItem(key)||"null");
       if(old?.storages?.length && old?.boxes?.length){
@@ -3164,7 +3164,7 @@ function renderStorageList(){
   const el=$("storageList"),filtered=state.storages.filter(s=>s.furnitureId===state.selectedFurniture);
   if(!filtered.length){el.innerHTML='<div class="empty">No storage spaces in this furniture yet.</div>';return}
   const progress=projectRoomProgress(),statusById=new Map(progress.storages.map(row=>[row.storageId,row]));
-  el.innerHTML=filtered.map(s=>{const project=statusById.get(s.id),review=project?.status==="review",planned=!!project?.currentPlan,measurement=storageMeasurementStatus(s);return `<div class="listitem ${s.id===editingStorage?"active":""}" data-s="${s.id}">
+  el.innerHTML=filtered.map(s=>{const project=statusById.get(s.id),review=project?.status==="review",planned=!!project?.currentPlan,measurement=storageMeasurementStatus(s);return `<div role="button" tabindex="0" class="listitem ${s.id===editingStorage?"active":""}" data-s="${s.id}">
     <div><div class="listname">${esc(s.name)}</div><div class="dims">${fmt(s.w)} × ${fmt(s.d)} × ${fmt(s.h)} ${esc(state.unit)}${s.obstacles?.length?` · ${s.obstacles.length} blocked`:""}${s.dividers?.length?` · ${s.dividers.length} divider${s.dividers.length===1?"":"s"}`:""}<div class="crumb">${review?"saved plan needs review":planned?"current saved plan available":"not planned yet"} · ${measurement.status==="current"?"measured":measurement.status==="stale"?"measurement needs recheck":"not measured"}</div></div></div>
     ${s.id===state.selectedStorage?'<span class="badge">selected</span>':review?'<span class="badge">review</span>':measurement.status==="stale"?'<span class="badge">recheck</span>':measurement.status==="current"?'<span class="badge">measured</span>':planned?'<span class="badge">planned</span>':""}</div>`}).join("");
   el.querySelectorAll("[data-s]").forEach(n=>n.addEventListener("click",()=>{
@@ -3230,11 +3230,12 @@ function renderBoxList(){
   });
   if($("itemSearchCount"))$("itemSearchCount").textContent=query?`${filtered.length} of ${state.boxes.length}`:`${state.boxes.length} item${state.boxes.length===1?"":"s"}`;
   if(!filtered.length){el.innerHTML='<div class="empty">No items match this search.</div>';return}
-  el.innerHTML=filtered.map(b=>`<div class="listitem ${b.id===editingBox?"active":""}" data-b="${b.id}">
+  el.innerHTML=filtered.map(b=>`<div role="button" tabindex="0" class="listitem ${b.id===editingBox?"active":""}" data-b="${b.id}">
     <div class="itemmain">${safeUrl(b.image)?`<img class="itemthumb" src="${esc(safeUrl(b.image))}" alt="">`:""}<div><div class="listname">${esc(b.name)}${b.retailer?`<span class="retailerbadge">${esc(b.retailer)}</span>`:""}</div><div class="dims">${fmt(b.w)} × ${fmt(b.d)} × ${fmt(b.h)} ${esc(state.unit)}${b.price>0?` · ${esc(money(b.price,b.currency))}`:""}${b.sku?` · ${esc(b.sku)}`:""}${b.ownedQty?` · own ${b.ownedQty}`:""}${esc(stockStatusInline(b))}${esc(itemRuleText(b))}</div></div></div>
     ${state.selectedTypes?.[b.id]?'<span class="badge">allowed</span>':""}</div>`).join("");
   el.querySelectorAll("[data-b]").forEach(n=>n.addEventListener("click",()=>{editingBox=n.dataset.b;loadBoxEditor();renderBoxList()}));
 }
+document.addEventListener("keydown",event=>{if((event.key==="Enter"||event.key===" ")&&event.target.matches(".listitem[role=button]")){event.preventDefault();event.target.click()}});
 function renderStorageSelect(){
   const el=$("storageSelect");
   el.innerHTML='<option value="">Select a storage space</option>'+state.storages.map(s=>`<option value="${s.id}">${esc(storageBreadcrumb(s))}</option>`).join("");
@@ -3323,7 +3324,7 @@ function loadStorageEditor(){
   const s=state.storages.find(x=>x.id===editingStorage);
   $("storageName").value=s?.name||"";$("sw").value=s?.w??"";$("sd").value=s?.d??"";$("sh").value=s?.h??"";
   if(s&&$("storageFurniture"))$("storageFurniture").value=s.furnitureId||state.selectedFurniture;
-  updateStorageStructureCopyButton();renderStorageMeasurementStatus();
+  updateStorageStructureCopyButton();renderStorageMeasurementStatus();restoreEditorDraft("storage",editingStorage);
 }
 function defaultConstraintMeasure(unit=state.unit){
   return unit==="mm"?10:unit==="in"?0.4:1;
@@ -3504,7 +3505,7 @@ function loadBoxEditor(){
   $("boxCanSupportStack").checked=!!b?.canSupportStack;
   $("boxMaxStackLevel").value=b?.maxStackLevel??"";
   syncStackRuleControls();
-  renderBoxStockSummary();
+  renderBoxStockSummary();restoreEditorDraft("box",editingBox);
 }
 const STACK_LEVEL_HINT="Optional. 1 = floor only, 2 = one level above floor.";
 function syncStackRuleControls(){
@@ -6652,6 +6653,7 @@ function searchMaximalLayouts(types,W,D,H,obstacles,gap,options={}){
 }
 
 function findLayouts(){
+  if(pendingPlanningDraft()){showMessage("Save your space and organizer edits before finding arrangements.","warn");return}
   capacityLayoutContext=null;
   savedPlanSourceContext=null;
   save();
@@ -7902,6 +7904,9 @@ $("optimizeGoal").addEventListener("change",()=>{
 
 $("unit").addEventListener("change",()=>{
   const from=state.unit||"cm",to=$("unit").value;
+  if(hasEditorDrafts()){ $("unit").value=from;showMessage("Save your editor drafts before changing units.","warn");return }
+  const scale=unitScale(from,to);
+  for(const kind of ["space","box"])if(state.guide?.[kind])state.guide[kind]=state.guide[kind].map((value,i)=>i&&value!==""?String(round6(Number(value)*scale)):value);
   convertAllUnits(from,to);
   localStorage.setItem(KEY,JSON.stringify(state));
   renderAll();
@@ -7921,6 +7926,7 @@ function pasteDimensionsIntoFields(fieldIds,subject){
   fieldIds.forEach((id,index)=>{
     const el=$(id);if(!el)return;
     el.value=String(round6(dims[index]));
+    el.dispatchEvent(new Event("input",{bubbles:true}));
     el.classList.add("autofill");setTimeout(()=>el.classList.remove("autofill"),750);
   });
   return true;
@@ -7931,6 +7937,7 @@ $("pasteStorageDimensions").addEventListener("click",()=>{
 });
 function saveStorageEditor({verify=false,advance=false}={}){
   const s=state.storages.find(x=>x.id===editingStorage);if(!s)return false;
+  if(!validEditorDimensions(["sw","sd","sh"]))return false;
   const nextValues={
     name:$("storageName").value.trim()||"Storage",
     w:Math.max(0,Number($("sw").value)||0),
@@ -7948,6 +7955,8 @@ function saveStorageEditor({verify=false,advance=false}={}){
     d.position=Math.min(Math.max(0,d.position),d.orientation==="horizontal"?s.d:s.w);
     d.thickness=Math.max(0.01,d.thickness);d.h=Math.min(Math.max(0,d.h),s.h);
   }
+  clearEditorDraft("storage",s.id);
+  if(state.guide?.spaceId===s.id)delete state.guide.space;
   if(verify)markStorageMeasured(s);
   const nextId=verify&&advance?nextPendingMeasurementStorageId(s.id):"";
   save();
@@ -8138,6 +8147,8 @@ $("addBox").addEventListener("click",()=>{
 $("saveStorage").addEventListener("click",()=>saveStorageEditor());
 $("saveBox").addEventListener("click",()=>{
   const b=state.boxes.find(x=>x.id===editingBox);if(!b)return;
+  if(!validEditorDimensions(["bw","bd","bh"]))return;
+  clearEditorDraft("box",b.id);
   b.name=$("boxName").value.trim()||"Item";b.w=Math.max(0,Number($("bw").value)||0);b.d=Math.max(0,Number($("bd").value)||0);b.h=Math.max(0,Number($("bh").value)||0);
   b.price=Math.max(0,Number($("boxPrice").value)||0);b.currency=($("boxCurrency").value.trim().toUpperCase().slice(0,6)||"MAD");b.ownedQty=Math.max(0,Math.min(999,Math.floor(Number($("boxOwnedQty").value)||0)));b.sku=$("boxSku").value.trim();b.url=$("boxUrl").value.trim();b.image=$("boxImage").value.trim();b.retailer=retailerName(b.url);
   b.uprightOnly=$("boxUprightOnly").checked;
@@ -8174,6 +8185,178 @@ $("deleteBox").addEventListener("click",()=>{
   state.boxes=state.boxes.filter(x=>x.id!==editingBox);delete state.selectedTypes[editingBox];delete state.itemLimits[editingBox];delete state.shoppingBought[editingBox];delete state.ownedDistributionSessions?.[editingBox];
   editingBox=state.boxes[0]?.id||"";save();renderAll()
 });
+
+// Guided planning shares the same project and geometry engine as the advanced workspace.
+const editorFields={
+  storage:["storageName","storageFurniture","sw","sd","sh"],
+  box:["boxName","bw","bd","bh","boxPrice","boxCurrency","boxOwnedQty","boxSku","boxUrl","boxImage","boxUprightOnly","boxFloorRotationLocked","boxFrontPriority","boxCanBeStacked","boxCanSupportStack","boxMaxStackLevel"]
+};
+const editorBaselines={storage:{},box:{}};
+function readEditorFields(kind){return Object.fromEntries(editorFields[kind].map(field=>[field,$(field).type==="checkbox"?$(field).checked:$(field).value]))}
+function persistProject(){localStorage.setItem(KEY,JSON.stringify(state))}
+function editorDraft(kind,id){return state.editorDrafts?.[kind]?.[id]}
+function clearEditorDraft(kind,id){if(state.editorDrafts?.[kind])delete state.editorDrafts[kind][id]}
+function restoreEditorDraft(kind,id){
+  editorBaselines[kind][id]=readEditorFields(kind);
+  const draft=editorDraft(kind,id);
+  if(draft)for(const key of editorFields[kind])if(Object.hasOwn(draft,key)){
+    const el=$(key);if(el.type==="checkbox")el.checked=!!draft[key];else el.value=draft[key];
+  }
+  $(kind==="storage"?"storageDraftStatus":"boxDraftStatus").textContent=draft?"Unsaved changes · draft kept in this browser":"Saved";
+}
+for(const [kind,fields] of Object.entries(editorFields))for(const key of fields){
+  $(key).addEventListener("input",()=>{
+    const id=kind==="storage"?editingStorage:editingBox;if(!id)return;
+    state.editorDrafts=state.editorDrafts||{};state.editorDrafts[kind]=state.editorDrafts[kind]||{};
+    const draft=readEditorFields(kind);
+    if(JSON.stringify(draft)===JSON.stringify(editorBaselines[kind][id]))clearEditorDraft(kind,id);
+    else state.editorDrafts[kind][id]=draft;
+    persistProject();$(kind==="storage"?"storageDraftStatus":"boxDraftStatus").textContent=editorDraft(kind,id)?"Unsaved changes · draft kept in this browser":"Saved";
+  });
+}
+function validEditorDimensions(ids){
+  for(const id of ids){const el=$(id),valid=Number.isFinite(Number(el.value))&&Number(el.value)>0;
+    el.setCustomValidity(valid?"":"Enter a dimension greater than zero.");if(!valid){el.reportValidity();return false}}
+  return true;
+}
+function hasEditorDrafts(){return state.storages.some(s=>editorDraft("storage",s.id))||state.boxes.some(b=>editorDraft("box",b.id))}
+function pendingPlanningDraft(){return !!editorDraft("storage",state.selectedStorage)||selectedBoxes().some(b=>editorDraft("box",b.id))}
+let guideStep=1,guideLimit=3,guideChosenId="";
+const smokeMode=new URLSearchParams(location.search).has("smoke-test")&&!new URLSearchParams(location.search).has("guided-test");
+let guidedMode=!smokeMode;
+const hadExistingProject=!!state.guide?.started||[KEY,...PREV_KEYS].some(key=>{try{const s=JSON.parse(localStorage.getItem(key));return Array.isArray(s?.storages)&&Array.isArray(s?.boxes)}catch{return false}});
+state.guide=state.guide||{started:hadExistingProject,example:false,spaceId:state.selectedStorage||""};
+const guideSpaceFields=["guideSpaceName","guideW","guideD","guideH"];
+const guideBoxFields=["guideBoxName","guideBW","guideBD","guideBH"];
+function guideNotice(message){$("guideStatus").textContent=message}
+function stashGuideDraft(kind,fields){state.guide[kind]=fields.map(id=>$(id).value);persistProject()}
+for(const id of guideSpaceFields)$(id).addEventListener("input",()=>{stashGuideDraft("space",guideSpaceFields);guideNotice("Draft kept in this browser. Continue to save dimensions.")});
+for(const id of guideBoxFields)$(id).addEventListener("input",()=>{stashGuideDraft("box",guideBoxFields);guideNotice("Organizer draft kept in this browser.")});
+function setWorkspaceMode(guided){
+  if(!guided&&!state.guide.started)startGuide(true);
+  if(guided&&!state.guide.space&&state.selectedStorage)state.guide.spaceId=state.selectedStorage;
+  guidedMode=guided;closeDetailModal();closeCompareModal();
+  document.body.classList.toggle("guided-mode",guided);
+  $("guidedPlanner").hidden=!guided;
+  $("guidedModeBtn").setAttribute("aria-pressed",String(guided));$("advancedModeBtn").setAttribute("aria-pressed",String(!guided));
+  $("guidedModeBtn").classList.toggle("primary",guided);$("guidedModeBtn").classList.toggle("soft",!guided);$("advancedModeBtn").classList.toggle("primary",!guided);$("advancedModeBtn").classList.toggle("soft",guided);
+  if(guided)refreshGuide();
+}
+function refreshGuide(){
+  if(!$("guidedPlanner"))return;
+  $("guideWelcome").hidden=!!state.guide.started;$("guideJourney").hidden=!state.guide.started;
+  $("guideExampleBadge").hidden=!state.guide.example;
+  $("guideSpaceSelect").innerHTML=state.storages.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")+'<option value="">+ New space</option>';
+  const id=state.guide.spaceId||"",s=state.storages.find(s=>s.id===id);
+  $("guideSpaceSelect").value=s?id:"";
+  const values=state.guide.space||[s?.name||"",s?.w??"",s?.d??"",s?.h??""];
+  guideSpaceFields.forEach((key,i)=>$(key).value=values[i]??"");
+  guideBoxFields.forEach((key,i)=>$(key).value=state.guide.box?.[i]??"");
+  $("guideResume").hidden=!chosenPlanForStorage(s?.id);
+  $("guideUnits").value=state.unit;
+  $("guideSpaceSummary").textContent=s?`${s.name} · ${fmt(s.w)} × ${fmt(s.d)} × ${fmt(s.h)} ${state.unit}`:"";
+  $("guideItemUnits").textContent=`Dimensions in ${state.unit}. Use the organizer's outside measurements.`;
+  renderGuideItems();
+  if(guideStep>=3&&!layouts.length)guideStep=2;
+  showGuideStep(guideStep,false);
+}
+function showGuideStep(step,focus=true){
+  guideStep=step;
+  for(let i=1;i<=4;i++)$("guideStep"+i).hidden=i!==step;
+  document.querySelectorAll("[data-guide-step]").forEach(button=>{
+    const n=Number(button.dataset.guideStep);button.disabled=n>step;
+    if(n===step)button.setAttribute("aria-current","step");else button.removeAttribute("aria-current");
+  });
+  if(focus){const heading=$("guideStep"+step).querySelector("h2");heading.tabIndex=-1;heading.focus();heading.scrollIntoView({block:"start"})}
+}
+function startGuide(example){
+  // Only the untouched first-run project is replaced. Existing projects never use this path.
+  if(state.guide.started)return;
+  if(!example){
+    state.storages=[];state.boxes=[];state.selectedTypes={};state.itemLimits={};state.selectedStorage="";
+    state.rooms=[{id:"room1",name:"My home"}];state.furniture=[{id:"furn1",roomId:"room1",name:"My spaces"}];
+    editingStorage="";editingBox="";
+  }
+  state.guide={started:true,example,spaceId:state.selectedStorage||""};persistProject();renderAll();refreshGuide();
+  guideNotice(example?"Example project: try these sample dimensions, or replace them with your own.":"Start with one space. You can organize rooms and furniture later.");showGuideStep(1);
+}
+function saveGuideSpace(){
+  if(!$("guideSpaceForm").reportValidity())return false;
+  let s=state.storages.find(x=>x.id===state.guide.spaceId);
+  if(s&&editorDraft("storage",s.id)){guideNotice("This space has unsaved advanced edits. Save them in the advanced workspace before continuing.");return false}
+  const [name,w,d,h]=guideSpaceFields.map(id=>$(id).value);
+  if(!s){
+    const furniture=state.furniture.find(f=>f.id===state.selectedFurniture)||state.furniture[0];
+    s={id:uid("s"),furnitureId:furniture.id,obstacles:[],dividers:[]};state.storages.push(s);
+  }
+  Object.assign(s,{name:name.trim()||"My space",w:Number(w),d:Number(d),h:Number(h)});
+  state.selectedStorage=s.id;editingStorage=s.id;syncHierarchyToStorage(s.id);
+  state.guide.spaceId=s.id;delete state.guide.space;persistProject();renderAll();refreshGuide();return true;
+}
+function renderGuideItems(){
+  $("guideItems").innerHTML=state.boxes.length?state.boxes.map(b=>`<div class="guide-item"><label><input type="checkbox" data-guide-item="${esc(b.id)}" ${state.selectedTypes[b.id]?"checked":""}><span><strong>${esc(b.name)}</strong><small>${fmt(b.w)} × ${fmt(b.d)} × ${fmt(b.h)} ${esc(state.unit)}${editorDraft("box",b.id)?" · unsaved advanced edits":""}</small></span></label><button type="button" class="btn soft" data-guide-edit="${esc(b.id)}">Edit</button></div>`).join(""):'<p class="empty">Add your first organizer below. You can add more than one size.</p>';
+  $("guideItems").querySelectorAll("[data-guide-item]").forEach(el=>el.addEventListener("change",()=>{state.selectedTypes[el.dataset.guideItem]=el.checked;persistProject();renderItemPicker();resetResults();$("guideGenerate").disabled=!selectedBoxes().length}));
+  $("guideItems").querySelectorAll("[data-guide-edit]").forEach(el=>el.addEventListener("click",()=>{editingBox=el.dataset.guideEdit;loadBoxEditor();renderBoxList();setWorkspaceMode(false);$("boxName").focus()}));
+  $("guideGenerate").disabled=!selectedBoxes().length;
+}
+function generateGuideLayouts(){
+  if(state.guide.box?.some(value=>String(value).trim())){guideNotice("Add your unfinished organizer first, or clear its fields before finding arrangements.");$("guideBoxName").focus();return}
+  if(pendingPlanningDraft()){guideNotice("Save the unsaved space or organizer edits in the advanced workspace first.");return}
+  guideNotice("Finding arrangements…");
+  findLayouts();guideLimit=3;renderGuideResults();showGuideStep(3);guideNotice("");
+}
+function renderGuideResults(){
+  const sz=currentUsableSize();if(!sz)return;
+  $("guideResultNote").textContent=layouts.length?`Ranked for ${goalLabel().toLowerCase()}. ${galleryWasCapped?"Search was capped; these are the best results found, not a guaranteed optimum.":"Compare the recommendations below."} Check your measurements before buying.`:$("message").textContent;
+  $("guideResults").innerHTML=layouts.slice(0,guideLimit).map((layout,i)=>`<article class="guide-proposal"><h3>${i===0?"Recommended arrangement":`Alternative ${i}`}</h3>${svgTop(layout,sz.W,sz.D,360,210,false)}<p>${(utilization(layout,sz.W,sz.D,sz.H)*100).toFixed(1)}% ${utilizationNoun(layout)} · ${layout.length} organizer${layout.length===1?"":"s"}</p>${i===0?`<p>Ranked first for “${esc(goalLabel())}” with your selected sizes and fit rules.</p>`:""}<div class="legend">${legendHtml(layout)}</div><p>To buy: ${esc(totalsText(layout))}</p><div class="actions"><button class="btn ${i===0?"primary":"soft"}" data-guide-use="${i}" type="button">Use this layout</button><button class="btn soft" data-guide-preview="${i}" type="button">View in 3D</button></div></article>`).join("");
+  $("guideMore").hidden=guideLimit>=layouts.length;
+  $("guideResults").querySelectorAll("[data-guide-use]").forEach(el=>el.addEventListener("click",()=>useGuideLayout(Number(el.dataset.guideUse))));
+  $("guideResults").querySelectorAll("[data-guide-preview]").forEach(el=>el.addEventListener("click",()=>previewGuideLayout(Number(el.dataset.guidePreview))));
+}
+function previewGuideLayout(index){
+  selectedLayout=index;detailView="iso";const sz=currentUsableSize();if(!sz)return;
+  renderDetail(sz.W,sz.D,sz.H);openDetailModal();
+}
+function useGuideLayout(index){
+  selectedLayout=index;const s=storage(),layout=layouts[index];if(!s||!layout)return;
+  const plan=createSavedPlanForStorage(s,layout);
+  if(planHealth(plan).status!=="current"&&!revalidatePlan(plan)){guideNotice("This arrangement needs review in the advanced workspace.");return}
+  const impact=planChoiceImpact(plan.id);
+  if(impact?.clearsInstalled&&!confirm("This changes an installed layout. Use the new layout and return this space to the installation queue?"))return;
+  if(!choosePlan(plan.id))return;
+  guideChosenId=plan.id;persistProject();renderSavedPlans();renderInstallDashboard();renderHomeProcurement();renderProjectNextActions();
+  const counts=layoutCounts(layout),allocation=currentInstallAllocation().entries.find(entry=>entry.plan.id===plan.id);
+  $("guideChosen").innerHTML=`<p><strong>${esc(s.name)}</strong> now has a chosen layout. It is saved in this browser.</p><div class="guide-receipt">${Object.entries(counts).map(([id,n])=>{const b=boxById(id),missing=allocation?.missing.find(item=>item.id===id)?.qty||0,owned=n-missing;return `<div><strong>${esc(b?.name||"Organizer")}</strong><span>${n} needed · ${owned} available for this space · ${missing} still needed</span></div>`}).join("")}</div><p>Quantities account for other chosen layouts and the installation order. Manage purchases and installation in the advanced workspace.</p><p>${storageMeasurementStatus(s).status==="current"?"Measurements confirmed. Check the placement view before installing.":"Before buying or installing, physically verify the inside dimensions and any obstructions."}</p>`;
+  showGuideStep(4);guideNotice("Layout saved and selected for this space.");
+}
+$("guidedModeBtn").addEventListener("click",()=>setWorkspaceMode(true));
+$("advancedModeBtn").addEventListener("click",()=>setWorkspaceMode(false));
+$("guideStart").addEventListener("click",()=>startGuide(false));
+$("guideExample").addEventListener("click",()=>startGuide(true));
+$("guideSpaceForm").addEventListener("submit",event=>{event.preventDefault();if(saveGuideSpace()){showGuideStep(2);guideNotice("Dimensions saved. Add or select your organizers.")}});
+$("guideSpaceSelect").addEventListener("change",()=>{
+  if(state.guide.space){guideNotice("Continue to save your current dimensions before switching spaces.");$("guideSpaceSelect").value=state.guide.spaceId||"";return}
+  state.guide.spaceId=$("guideSpaceSelect").value;refreshGuide();persistProject();
+});
+$("guideUnits").addEventListener("change",()=>{
+  if(hasEditorDrafts()){guideNotice("Save advanced editor drafts before changing units.");$("guideUnits").value=state.unit;return}
+  const next=$("guideUnits").value;
+  $("unit").value=next;$("unit").dispatchEvent(new Event("change"));persistProject();refreshGuide();
+});
+$("guideBoxForm").addEventListener("submit",event=>{
+  event.preventDefault();if(!$("guideBoxForm").reportValidity())return;
+  const [name,w,d,h]=guideBoxFields.map(id=>$(id).value),id=uid("b");
+  state.boxes.push({id,name:name.trim(),w:Number(w),d:Number(d),h:Number(h),ownedQty:0,price:0,currency:"MAD",uprightOnly:true,canBeStacked:false,canSupportStack:false});
+  state.selectedTypes[id]=true;state.itemLimits[id]=null;editingBox=id;delete state.guide.box;persistProject();renderAll();refreshGuide();showGuideStep(2,false);guideNotice("Organizer added and selected. Add another size or find arrangements.");$("guideBoxName").focus();
+});
+$("guideConstraints").addEventListener("click",()=>{if(saveGuideSpace()){setWorkspaceMode(false);$("addObstacle").focus()}});
+$("guideAdvancedItems").addEventListener("click",()=>{setWorkspaceMode(false);$("smartUrl").focus()});
+$("guideGenerate").addEventListener("click",generateGuideLayouts);
+$("guideMore").addEventListener("click",()=>{guideLimit+=6;renderGuideResults()});
+$("guideResume").addEventListener("click",()=>{const plan=chosenPlanForStorage(state.guide.spaceId);if(plan){detailView="iso";openSavedPlan(plan.id)}});
+$("guideOpenChosen").addEventListener("click",()=>{const plan=state.savedPlans.find(p=>p.id===guideChosenId);if(!plan)return;const index=layouts.findIndex(layout=>planSignature(plan.storageId,layout)===plan.signature);if(index>=0)previewGuideLayout(index);else{detailView="iso";openSavedPlan(plan.id)}});
+$("guideNextSpace").addEventListener("click",()=>{state.guide.spaceId="";delete state.guide.space;guideStep=1;refreshGuide();persistProject();showGuideStep(1)});
+for(const el of document.querySelectorAll("[data-guide-step],[data-guide-back]"))el.addEventListener("click",()=>{const step=Number(el.dataset.guideStep||el.dataset.guideBack);if(step===3){renderGuideResults()}showGuideStep(step)});
 
 if(new URLSearchParams(location.search).has("smoke-test")){
   window.StorageFitTest={
@@ -8378,4 +8561,6 @@ if("serviceWorker" in navigator&&window.top===window&&location.protocol!=="file:
 }
 
 renderAll();
+refreshGuide();
+setWorkspaceMode(guidedMode);
 })();

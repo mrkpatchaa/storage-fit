@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Guided planning smoke tests</title><body><h1>Guided planning</h1><ul id="results"></ul><iframe id="app" style="width:390px;height:844px;border:0" title="Planner under test"></iframe><script>
+(async()=>{
+const backup=Object.fromEntries(Object.keys(localStorage).map(k=>[k,localStorage.getItem(k)]));localStorage.clear();
+const frame=document.getElementById('app'),rows=[];let w,d;
+const check=(ok,name)=>{rows.push({ok:!!ok,name});const li=document.createElement('li');li.className=ok?'pass':'fail';li.textContent=(ok?'✓ ':'✗ ')+name;document.getElementById('results').append(li)};
+const load=()=>new Promise(resolve=>{frame.onload=()=>{w=frame.contentWindow;d=w.document;resolve()};frame.src='../index.html?smoke-test=1&guided-test=1&t='+Date.now()});
+const state=()=>JSON.parse(localStorage.getItem('storage-fit-planner-v28'));
+const input=(id,value)=>{d.getElementById(id).value=value;d.getElementById(id).dispatchEvent(new w.Event('input',{bubbles:true}))};
+const click=id=>d.getElementById(id).click();
+const submit=id=>d.getElementById(id).dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+try{
+ await load();check(!d.getElementById('guideWelcome').hidden,'Fresh visit offers an explicit start and example');
+ click('guideStart');check(state().storages.length===0&&state().boxes.length===0,'Starting my own project removes only first-run examples');
+ input('guideSpaceName','Kitchen drawer');input('guideW','40');input('guideD','30');input('guideH','12');
+ await load();check(d.getElementById('guideW').value==='40'&&state().storages.length===0,'Unfinished first-space draft survives refresh without restoring sample data');
+ submit('guideSpaceForm');check(!d.getElementById('guideStep2').hidden&&state().storages[0].w===40,'Continue saves a real space and advances');
+ input('guideBoxName','Tray');input('guideBW','20');input('guideBD','15');input('guideBH','10');submit('guideBoxForm');
+ input('guideBoxName','Small tray');input('guideBW','10');input('guideBD','15');input('guideBH','10');submit('guideBoxForm');
+ check(state().boxes.length===2&&Object.values(state().selectedTypes).every(Boolean),'Added organizer sizes are selected automatically');
+ click('guideGenerate');check(!d.getElementById('guideStep3').hidden&&d.querySelectorAll('[data-guide-use]').length>0,'A first-time user reaches arrangements with two organizer sizes');
+ check(d.querySelectorAll('.guide-proposal').length<=3,'Initial results show at most three recommendations');
+ d.querySelector('[data-guide-use]').click();check(!d.getElementById('guideStep4').hidden&&state().savedPlans.length===1&&Object.keys(state().chosenPlanIds).length===1,'Use this layout saves and chooses the plan');
+ click('guideOpenChosen');check(d.getElementById('detailModal').classList.contains('open'),'Placement view opens from the guided completion step');
+ click('closeDetailModal');
+ await load();check(state().savedPlans.length===1&&!d.getElementById('guideResume').hidden,'Returning users retain plans and can reopen their chosen layout');
+ click('advancedModeBtn');input('sw','41');
+ d.getElementById('storageSelect').value=state().selectedStorage;d.getElementById('storageSelect').dispatchEvent(new w.Event('change'));
+ check(d.getElementById('sw').value==='41','Advanced dimension draft survives editor navigation');
+ d.getElementById('unit').value='mm';d.getElementById('unit').dispatchEvent(new w.Event('change'));check(state().unit==='cm'&&d.getElementById('unit').value==='cm','Changing units cannot reinterpret an unsaved advanced draft');
+ click('generateBtn');check(d.getElementById('message').textContent.includes('Save your'),'Generation does not silently use old dimensions while an edit is pending');
+ await load();click('advancedModeBtn');check(d.getElementById('sw').value==='41','Advanced dimension draft survives refresh');
+ click('saveStorage');check(state().storages[0].w===41&&!state().editorDrafts.storage[state().selectedStorage],'Saving dimensions commits and clears the draft');
+ input('sw','0');click('saveStorage');check(state().storages[0].w===41,'Invalid dimensions cannot replace the saved space');
+ input('sw','41');click('saveStorage');click('guidedModeBtn');
+ check(d.documentElement.scrollWidth<=w.innerWidth+1,'Guided first step has no horizontal overflow at 390px');
+ submit('guideSpaceForm');click('guideGenerate');d.querySelector('[data-guide-use]').click();check(!d.getElementById('guideStep4').hidden,'A regenerated layout can be chosen after saved dimensions change');
+ click('guideNextSpace');input('guideSpaceName','Second drawer');input('guideW','50');input('guideD','30');input('guideH','12');d.getElementById('guideUnits').value='mm';d.getElementById('guideUnits').dispatchEvent(new w.Event('change'));check(d.getElementById('guideW').value==='500'&&state().unit==='mm','Unit conversion also converts unfinished guided drafts');
+ frame.style.width='1280px';check(d.documentElement.scrollWidth<=w.innerWidth+1,'Guided first step has no horizontal overflow at desktop width');
+ localStorage.clear();await load();click('guideExample');check(state().guide.example&&!d.getElementById('guideExampleBadge').hidden&&state().boxes.length===3,'Example mode is clearly labeled and retains sample organizers');
+}catch(e){check(false,'Exception: '+e.stack)}finally{
+ localStorage.clear();for(const [k,v]of Object.entries(backup))localStorage.setItem(k,v);
+ document.body.dataset.smokeComplete='true';document.body.dataset.smokeFailures=rows.filter(r=>!r.ok).length;document.body.dataset.smokePassed=rows.filter(r=>r.ok).length;document.body.dataset.smokeTotal=rows.length;
+}
+})();
+</script></body></html>

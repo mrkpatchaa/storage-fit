@@ -3,7 +3,7 @@
 // the cache. Offline, or when the network has not answered within a few
 // seconds, the cached copy is served; an unknown page falls back to the
 // planner. Product imports and other cross-origin requests are not touched.
-const CACHE = "storage-fit-v4";
+const CACHE = "storage-fit-v5";
 const SHELL = [
   "./", "index.html", "share.html", "styles.css", "app.js", "share.js", "view3d.js", "qr.js", "theme.js",
   "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"

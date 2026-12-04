@@ -2,6 +2,7 @@
 set -euo pipefail
 
 PORT="${SMOKE_PORT:-4173}"
+PAGE="${SMOKE_PAGE:-tests/smoke.html}"
 DOM_OUT="${SMOKE_DOM_OUT:-/tmp/storage-fit-smoke-dom.html}"
 SERVER_LOG="${SMOKE_SERVER_LOG:-/tmp/storage-fit-smoke-server.log}"
 CHROME_LOG="${SMOKE_CHROME_LOG:-/tmp/storage-fit-smoke-chrome.log}"
@@ -14,12 +15,12 @@ cleanup(){
 trap cleanup EXIT
 
 for _ in $(seq 1 50); do
-  if curl -fsS "http://127.0.0.1:$PORT/tests/smoke.html" >/dev/null; then
+  if curl -fsS "http://127.0.0.1:$PORT/$PAGE" >/dev/null; then
     break
   fi
   sleep 0.1
 done
-curl -fsS "http://127.0.0.1:$PORT/tests/smoke.html" >/dev/null
+curl -fsS "http://127.0.0.1:$PORT/$PAGE" >/dev/null
 
 CHROME="${CHROME_BIN:-}"
 if [[ -z "$CHROME" ]]; then
@@ -43,7 +44,7 @@ fi
   --disable-dev-shm-usage \
   --virtual-time-budget=60000 \
   --dump-dom \
-  "http://127.0.0.1:$PORT/tests/smoke.html" \
+  "http://127.0.0.1:$PORT/$PAGE" \
   >"$DOM_OUT" 2>"$CHROME_LOG"
 
 if ! grep -q 'data-smoke-complete="true"' "$DOM_OUT"; then
